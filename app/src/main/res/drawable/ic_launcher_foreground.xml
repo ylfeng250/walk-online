@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized route path -->
+    <path
+        android:pathData="M32,74 C32,56 54,60 54,48 C54,36 74,40 74,30"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- Start dot -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M32,68a6,6 0 1,0 0,12a6,6 0 1,0 0,-12z" />
+    <!-- Destination pin -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M74,20 C68.5,20 64,24.5 64,30 C64,37.5 74,46 74,46 C74,46 84,37.5 84,30 C84,24.5 79.5,20 74,20 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M74,26.5a3.5,3.5 0 1,0 0,7a3.5,3.5 0 1,0 0,-7z" />
+</vector>
