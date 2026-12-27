@@ -1,6 +1,7 @@
 package com.walkonline.app.geo
 
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Tracking accuracy & anti-drift profiles.
@@ -55,7 +56,9 @@ data class RawGpsFix(
     val speed: Float,
     val bearing: Float,
     val timestamp: Long,
-    val provider: String
+    val provider: String,
+    val hasSpeed: Boolean = speed > 0f,
+    val hasBearing: Boolean = hasSpeed && bearing != 0f
 )
 
 sealed class FilterDecision {
@@ -75,6 +78,24 @@ object GpsFilter {
 
     // 150 m/s ~= 540 km/h (allows high-speed rail / highway, rejects cell-tower glitches)
     internal const val MAX_PLAUSIBLE_SPEED_MPS = 150.0
+
+    // Wi-Fi / cell positioning is only ever a fallback (tunnels, metro), where 45 m/s
+    // (~160 km/h) already exceeds any metro line; anything faster is a moving-AP glitch.
+    internal const val NETWORK_MAX_SPEED_MPS = 45.0
+
+    // Beyond this gap the instantaneous Doppler speed says nothing about how the
+    // segment was travelled (e.g. walking out of a metro station after a 10 min ride).
+    internal const val INSTANT_SPEED_MAX_GAP_MS = 30_000L
+
+    /**
+     * Speed that best describes the segment ending at a point: Doppler speed for
+     * contiguous tracking, average speed across signal gaps.
+     */
+    fun segmentSpeedMps(distanceMeters: Double, dtMs: Long, reportedSpeedMps: Float): Float {
+        val dtSec = (dtMs / 1000.0).coerceAtLeast(0.5)
+        val average = (distanceMeters / dtSec).toFloat()
+        return if (reportedSpeedMps > 0.1f && dtMs <= INSTANT_SPEED_MAX_GAP_MS) reportedSpeedMps else average
+    }
 
     fun evaluate(
         previous: RawGpsFix?,
@@ -138,36 +159,30 @@ object GpsFilter {
 
 /**
  * Production anti-drift GPS tracker combining:
- * 1. Strict GPS accuracy gating + indoor network-provider bounce rejection
+ * 1. Strict GPS accuracy gating (relaxed only at confirmed vehicle speed) + indoor
+ *    network-provider bounce rejection and a network-specific speed ceiling
  * 2. Accuracy-aware minimum displacement (>= 15m in BALANCED mode)
- * 3. Two-step stationary departure confirmation (eliminates indoor single-fix spikes)
- * 4. Lightweight 1D Kalman coordinate smoothing during real movement
+ * 3. Two-step stationary departure confirmation with out-and-back spike detection
+ * 4. Constant-velocity Kalman smoothing: no lag at metro / rail speed, hard reset after
+ *    tunnels, and a prediction gate that holds a sudden jump until a second fix confirms it
  */
 class GpsAntiDriftEngine {
 
     private var lastAccepted: RawGpsFix? = null
     private var pendingDeparture: RawGpsFix? = null
+    private var suspectedJump: RawGpsFix? = null
     private var isMoving: Boolean = false
-
-    // Lightweight 2D Kalman filter state (latitude / longitude variance in meters^2)
-    private var kalmanLat: Double = 0.0
-    private var kalmanLng: Double = 0.0
-    private var kalmanVariance: Double = -1.0
-    private var kalmanTimestampMs: Long = 0L
+    private val kalman = MotionKalmanFilter()
 
     fun reset(seedPoint: RawGpsFix? = null) {
         lastAccepted = seedPoint
         pendingDeparture = null
+        suspectedJump = null
         isMoving = false
         if (seedPoint != null) {
-            kalmanLat = seedPoint.latitude
-            kalmanLng = seedPoint.longitude
-            val acc = seedPoint.accuracy.coerceAtLeast(5f).toDouble()
-            kalmanVariance = acc * acc
-            kalmanTimestampMs = seedPoint.timestamp
+            kalman.reset(seedPoint, measurementSigma(seedPoint))
         } else {
-            kalmanVariance = -1.0
-            kalmanTimestampMs = 0L
+            kalman.clear()
         }
     }
 
@@ -196,18 +211,21 @@ class GpsAntiDriftEngine {
                 }
             }
         } else {
-            // Strict satellite accuracy gate
-            if (raw.accuracy > 0f && raw.accuracy > profile.maxAccuracyMeters) {
+            val accuracyLimit = gpsAccuracyLimit(raw, profile)
+            if (raw.accuracy > 0f && raw.accuracy > accuracyLimit) {
                 return FilterDecision.Reject("poor_gps_accuracy:${raw.accuracy}")
             }
         }
 
+        val sigma = measurementSigma(raw)
+
         // First fix of the session
         if (anchor == null) {
-            val initialized = applyKalman(raw)
+            val initialized = kalman.reset(raw, sigma)
             lastAccepted = initialized
             isMoving = false
             pendingDeparture = null
+            suspectedJump = null
             return FilterDecision.Accept(
                 segmentDistanceMeters = 0.0,
                 computedSpeedMps = initialized.speed.coerceAtLeast(0f),
@@ -224,6 +242,7 @@ class GpsAntiDriftEngine {
         if (isMoving && dtMs > STATIONARY_TIMEOUT_MS) {
             isMoving = false
             pendingDeparture = null
+            suspectedJump = null
         }
 
         val rawDistFromAnchor = CoordinateTransform.distanceMeters(
@@ -232,8 +251,9 @@ class GpsAntiDriftEngine {
 
         // Reject impossible teleport jump before smoothing so it doesn't corrupt Kalman state
         val dtSec = dtMs / 1000.0
-        val rawSpeed = if (dtSec > 0.0) rawDistFromAnchor / dtSec else 0.0
-        if (rawDistFromAnchor > 50.0 && rawSpeed > GpsFilter.MAX_PLAUSIBLE_SPEED_MPS) {
+        val rawSpeed = rawDistFromAnchor / dtSec
+        val speedLimit = if (isNetwork) GpsFilter.NETWORK_MAX_SPEED_MPS else GpsFilter.MAX_PLAUSIBLE_SPEED_MPS
+        if (rawDistFromAnchor > 50.0 && rawSpeed > speedLimit) {
             return FilterDecision.Reject("teleport_spike:${"%.1f".format(rawSpeed)}m/s")
         }
 
@@ -245,19 +265,27 @@ class GpsAntiDriftEngine {
         // Still inside stationary/drift radius around anchor -> drop & clear any false pending spike
         if (rawDistFromAnchor < effectiveThreshold) {
             pendingDeparture = null
+            if (isMoving) {
+                // Slowing down / stopping at a station: keep the motion model in sync so the
+                // next departure isn't predicted from a stale cruising velocity.
+                suspectedJump = null
+                kalman.update(raw, sigma)
+            }
             return FilterDecision.Reject(
                 "stationary_filtered:${"%.1f".format(rawDistFromAnchor)}m<${"%.1f".format(effectiveThreshold)}m"
             )
         }
 
-        // Two-step departure confirmation when currently stationary:
-        // Prevents a single indoor GPS glitch from drawing a false spike outside the house.
+        val smoothed: RawGpsFix
         if (!isMoving) {
+            // Two-step departure confirmation when currently stationary:
+            // Prevents a single indoor GPS glitch from drawing a false spike outside the house.
             val pending = pendingDeparture
             if (pending == null) {
                 // Fast-path: if GPS reports confident continuous speed >= 1.5 m/s (~5.4 km/h)
                 // with high accuracy (<= 12m) and >= 20m displacement, accept immediately
-                val highConfidenceMotion = raw.speed >= 1.5f &&
+                val highConfidenceMotion = !isNetwork &&
+                    raw.speed >= 1.5f &&
                     raw.accuracy in 0.1f..12f &&
                     rawDistFromAnchor >= max(20.0, profile.minMoveThresholdMeters)
                 if (!highConfidenceMotion) {
@@ -267,22 +295,54 @@ class GpsAntiDriftEngine {
                     )
                 }
             } else {
-                // Verify the second fix is consistent with leaving (not oscillating randomly)
+                // Verify the second fix is consistent with leaving (not oscillating randomly).
+                // An inconsistent fix becomes the new candidate instead of being discarded,
+                // so a genuine departure right after a glitch only costs one extra fix.
                 val jumpFromPending = CoordinateTransform.distanceMeters(
                     pending.latitude, pending.longitude, raw.latitude, raw.longitude
                 )
                 val stepDtSec = ((raw.timestamp - pending.timestamp) / 1000.0).coerceAtLeast(0.5)
-                if (jumpFromPending > 50.0 && (jumpFromPending / stepDtSec) > GpsFilter.MAX_PLAUSIBLE_SPEED_MPS) {
-                    pendingDeparture = null
+                if (jumpFromPending > 50.0 && (jumpFromPending / stepDtSec) > speedLimit) {
+                    pendingDeparture = raw
                     return FilterDecision.Reject("erratic_pending_spike")
                 }
+                if (isOutAndBack(anchor, pending, raw)) {
+                    pendingDeparture = raw
+                    return FilterDecision.Reject("departure_out_and_back_spike")
+                }
             }
-            // Confirmed real departure!
+            // Confirmed real departure! Start the motion model fresh from here rather than
+            // blending with a position that may be minutes (and kilometres) old.
+            smoothed = kalman.reset(raw, sigma, previous = pending)
             isMoving = true
             pendingDeparture = null
+            suspectedJump = null
+        } else {
+            val prediction = kalman.predict(raw.timestamp)
+            val innovation = CoordinateTransform.distanceMeters(
+                prediction.latitude, prediction.longitude, raw.latitude, raw.longitude
+            )
+            val gate = max(
+                JUMP_GATE_MIN_METERS,
+                JUMP_GATE_SIGMAS * sqrt(prediction.positionVariance + sigma * sigma)
+            )
+            if (kalman.isInitialized && innovation > gate) {
+                val suspect = suspectedJump
+                if (suspect == null || !confirmsJump(suspect, raw, innovation, speedLimit)) {
+                    suspectedJump = raw
+                    return FilterDecision.Reject(
+                        "suspected_jump:${"%.1f".format(innovation)}m>${"%.1f".format(gate)}m"
+                    )
+                }
+                // Two consecutive fixes agree on the new position: the motion model was
+                // wrong (e.g. leaving a tunnel on a curve), not the receiver.
+                smoothed = kalman.reset(raw, sigma, previous = suspect)
+            } else {
+                smoothed = kalman.update(raw, sigma)
+            }
+            suspectedJump = null
         }
 
-        val smoothed = applyKalman(raw)
         val smoothedDist = CoordinateTransform.distanceMeters(
             anchor.latitude, anchor.longitude, smoothed.latitude, smoothed.longitude
         )
@@ -294,8 +354,7 @@ class GpsAntiDriftEngine {
             )
         }
 
-        val derivedSpeed = if (dtSec > 0.0) smoothedDist / dtSec else 0.0
-        val finalSpeed = if (raw.speed > 0f) raw.speed else derivedSpeed.toFloat()
+        val finalSpeed = GpsFilter.segmentSpeedMps(smoothedDist, dtMs, raw.speed)
         lastAccepted = smoothed
         return FilterDecision.Accept(
             segmentDistanceMeters = smoothedDist,
@@ -304,33 +363,60 @@ class GpsAntiDriftEngine {
         )
     }
 
-    private fun applyKalman(raw: RawGpsFix): RawGpsFix {
-        val accMeters = raw.accuracy.coerceIn(3f, 50f).toDouble()
-        val measurementVariance = accMeters * accMeters
+    /**
+     * Receivers inside trains often report 30-50m accuracy; at vehicle speed that error is
+     * small relative to segment length. Indoor drift never carries a sustained 8 m/s Doppler
+     * speed, and departure confirmation / the prediction gate still screen outliers.
+     */
+    private fun gpsAccuracyLimit(raw: RawGpsFix, profile: TrackingProfile): Float {
+        val atVehicleSpeed = raw.hasSpeed && raw.speed >= VEHICLE_SPEED_MPS
+        return if (atVehicleSpeed) max(profile.maxAccuracyMeters, VEHICLE_MAX_ACCURACY_METERS)
+        else profile.maxAccuracyMeters
+    }
 
-        if (kalmanVariance < 0.0) {
-            kalmanLat = raw.latitude
-            kalmanLng = raw.longitude
-            kalmanVariance = measurementVariance
-            kalmanTimestampMs = raw.timestamp
-            return raw
-        }
+    private fun measurementSigma(fix: RawGpsFix): Double {
+        val acc = if (fix.accuracy > 0f) fix.accuracy.coerceIn(3f, 50f).toDouble() else DEFAULT_SIGMA_METERS
+        // Network positions are routinely off by several times their reported accuracy
+        return if (fix.provider.equals("network", ignoreCase = true)) acc * 2.0 else acc
+    }
 
-        val dtSec = ((raw.timestamp - kalmanTimestampMs) / 1000.0).coerceIn(0.0, 120.0)
-        // Process noise Q grows with elapsed time & motion (~3 m/s typical variance)
-        val qSpeedMps = max(raw.speed.toDouble(), 3.0)
-        kalmanVariance += dtSec * qSpeedMps * qSpeedMps
-        kalmanTimestampMs = raw.timestamp
+    /** True when [middle] sticks out from the anchor -> latest path like a spike. */
+    private fun isOutAndBack(anchor: RawGpsFix, middle: RawGpsFix, latest: RawGpsFix): Boolean {
+        val out = CoordinateTransform.distanceMeters(
+            anchor.latitude, anchor.longitude, middle.latitude, middle.longitude
+        )
+        val back = CoordinateTransform.distanceMeters(
+            middle.latitude, middle.longitude, latest.latitude, latest.longitude
+        )
+        val direct = CoordinateTransform.distanceMeters(
+            anchor.latitude, anchor.longitude, latest.latitude, latest.longitude
+        )
+        val slack = 2.0 * maxOf(middle.accuracy, latest.accuracy, 10f)
+        return out + back > DETOUR_RATIO * direct + slack
+    }
 
-        val kGain = kalmanVariance / (kalmanVariance + measurementVariance)
-        kalmanLat += kGain * (raw.latitude - kalmanLat)
-        kalmanLng += kGain * (raw.longitude - kalmanLng)
-        kalmanVariance *= (1.0 - kGain)
-
-        return raw.copy(latitude = kalmanLat, longitude = kalmanLng)
+    private fun confirmsJump(
+        suspect: RawGpsFix,
+        latest: RawGpsFix,
+        latestInnovation: Double,
+        speedLimit: Double
+    ): Boolean {
+        val step = CoordinateTransform.distanceMeters(
+            suspect.latitude, suspect.longitude, latest.latitude, latest.longitude
+        )
+        val stepDtSec = ((latest.timestamp - suspect.timestamp) / 1000.0).coerceAtLeast(0.5)
+        if (step > 50.0 && step / stepDtSec > speedLimit) return false
+        // The latest fix must sit closer to the suspected jump than to where we expected it
+        return step < latestInnovation
     }
 
     companion object {
         private const val STATIONARY_TIMEOUT_MS = 45_000L
+        private const val DEFAULT_SIGMA_METERS = 25.0
+        private const val VEHICLE_SPEED_MPS = 8f
+        private const val VEHICLE_MAX_ACCURACY_METERS = 50f
+        private const val JUMP_GATE_MIN_METERS = 80.0
+        private const val JUMP_GATE_SIGMAS = 4.0
+        private const val DETOUR_RATIO = 2.0
     }
 }

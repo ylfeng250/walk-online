@@ -4,7 +4,6 @@ import com.walkonline.app.data.TrackPointEntity
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.max
 
 enum class TravelMode(
     val displayName: String,
@@ -95,11 +94,10 @@ object FootprintAnalytics {
         for (i in 1 until sessionPoints.size) {
             val prev = sessionPoints[i - 1]
             val curr = sessionPoints[i]
-            val dtSec = ((curr.timestamp - prev.timestamp) / 1000.0).coerceAtLeast(0.5)
             val dist = CoordinateTransform.distanceMeters(
                 prev.latitude, prev.longitude, curr.latitude, curr.longitude
             )
-            val speedMps = if (curr.speed > 0.1f) curr.speed else (dist / dtSec).toFloat()
+            val speedMps = GpsFilter.segmentSpeedMps(dist, curr.timestamp - prev.timestamp, curr.speed)
             val mode = TravelMode.fromSpeedMps(speedMps)
 
             if (currentMode == null) {
@@ -276,8 +274,7 @@ object FootprintAnalytics {
                 val dist = CoordinateTransform.distanceMeters(
                     prev.latitude, prev.longitude, curr.latitude, curr.longitude
                 )
-                val dtSec = max((curr.timestamp - prev.timestamp) / 1000.0, 0.5)
-                val speedMps = if (curr.speed > 0.1f) curr.speed else (dist / dtSec).toFloat()
+                val speedMps = GpsFilter.segmentSpeedMps(dist, curr.timestamp - prev.timestamp, curr.speed)
                 val mode = TravelMode.fromSpeedMps(speedMps)
 
                 totalDistance += dist

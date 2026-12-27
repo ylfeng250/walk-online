@@ -175,7 +175,9 @@ class LocationTrackingService : Service() {
                         speed = it.speed,
                         bearing = it.bearing,
                         timestamp = it.timestamp,
-                        provider = it.provider
+                        provider = it.provider,
+                        hasSpeed = false,
+                        hasBearing = false
                     )
                 }
             )
@@ -399,7 +401,9 @@ class LocationTrackingService : Service() {
             speed = if (location.hasSpeed()) location.speed else 0f,
             bearing = if (location.hasBearing()) location.bearing else 0f,
             timestamp = fixTime,
-            provider = location.provider ?: "gps"
+            provider = location.provider ?: "gps",
+            hasSpeed = location.hasSpeed(),
+            hasBearing = location.hasBearing()
         )
 
         // Always update live pointer position on map
