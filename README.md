@@ -110,7 +110,7 @@
 
 ## 快速安装与使用建议
 
-1. 前往本仓库右侧 **[Releases](../../releases)** 下载最新签名版 `kaijiang-v2.1.0.apk` 安装到 Android 8.0+ 手机。
+1. 前往 **[Releases](https://github.com/ylfeng250/walk-online/releases)** 下载最新签名版 APK（当前为 [`kaijiang-v2.1.0.apk`](https://github.com/ylfeng250/walk-online/releases/download/v2.1.0/kaijiang-v2.1.0.apk)）安装到 Android 8.0+ 手机。
 2. 首次打开后，点击底部 **「设置」**，完成四项后台保活配置：
    - **精确 GPS 定位权限** → 设为 **始终允许**
    - **常驻通知栏权限** → 开启
@@ -176,9 +176,36 @@ app/src/main/java/com/walkonline/app/
 # 编译 Debug APK
 ./gradlew assembleDebug
 
-# 编译 Release APK（若需正式签名，请在 local.properties 中配置签名密码与别名，并放置 walkonline-release.jks）
+# 编译 Release APK（若需正式签名，请复制 local.properties.example 为 local.properties，填入签名密码与别名，并放置 walkonline-release.jks）
 ./gradlew assembleRelease
 ```
+
+---
+
+## 发版方式：本地构建后再发布
+
+每次正式发版都在开发者电脑上完成签名构建，再把安装包上传到 GitHub Releases。签名密钥 `walkonline-release.jks` 和密码始终只留在本机，覆盖升级也能继续沿用同一把签名。
+
+### 发版步骤
+
+1. 把 `app/build.gradle.kts` 里的 `versionCode` 加 1，并更新 `versionName`（例如 `2.1.1`）。
+2. 复制 [`local.properties.example`](local.properties.example) 为 `local.properties`，填入本机 Android SDK 路径与签名信息；把 `walkonline-release.jks` 放在项目根目录。
+3. 提交全部源码改动，并确保工作区干净。
+4. 先本地试打包（不上传）：
+
+```bash
+./scripts/release.sh --dry-run
+```
+
+5. 确认产物无误后正式发布：
+
+```bash
+./scripts/release.sh --notes "本次更新说明"
+```
+
+脚本会依次：跑单元测试 → 本机 `assembleRelease` 正式签名 → 校验 APK 签名 → 打 `v版本号` tag → 推送到 GitHub → 创建 Release 并上传 `kaijiang-v版本号.apk`。
+
+本地产物在 `dist/`（已被 `.gitignore` 忽略）。已发布的安装包请只从 [Releases](https://github.com/ylfeng250/walk-online/releases) 下载。
 
 ---
 
