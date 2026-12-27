@@ -7,7 +7,7 @@
     <img src="https://img.shields.io/badge/Kotlin-1.9%20%2B%20Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin Compose" />
     <img src="https://img.shields.io/badge/Map-osmdroid%20(Zero%20API%20Key)-0E7490" alt="Zero API Key" />
     <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-10B981" alt="100% Local" />
-    <img src="https://img.shields.io/badge/Version-v2.3.0-0284C7" alt="v2.3.0" />
+    <img src="https://img.shields.io/badge/Version-v2.4.0-0284C7" alt="v2.4.0" />
   </p>
 </div>
 
@@ -58,7 +58,7 @@
       <p align="left">
         <b>更多内置亮点：</b><br /><br />
         • <b>三种渲染模式</b>：迷雾点亮 / 多彩速度轨迹 / 经典路线<br />
-        • <b>时间范围快切</b>：今日 / 本周 / 本月 / 今年 / 版图<br />
+        • <b>暗黑模式 & 定制视觉</b>：支持跟随系统/浅色/深色与夜幕地图底图、悬浮导航坞<br />
         • <b>每日轨迹分享图</b>：深色/浅色双主题高清海报，支持保存到相册<br />
         • <b>独立 GPX 批量导入</b>：支持码表与徒步软件轨迹、WGS-84/GCJ-02 切换<br />
         • <b>GitHub 检查更新</b>：启动自动提醒与设置页手动检查<br />
@@ -123,7 +123,7 @@
 
 ## 快速安装与使用建议
 
-1. 前往 **[Releases](https://github.com/ylfeng250/walk-online/releases)** 下载最新签名版 APK（当前为 [`kaijiang-v2.3.0.apk`](https://github.com/ylfeng250/walk-online/releases/download/v2.3.0/kaijiang-v2.3.0.apk)）安装到 Android 8.0+ 手机。
+1. 前往 **[Releases](https://github.com/ylfeng250/walk-online/releases)** 下载最新签名版 APK（当前为 [`kaijiang-v2.4.0.apk`](https://github.com/ylfeng250/walk-online/releases/download/v2.4.0/kaijiang-v2.4.0.apk)）安装到 Android 8.0+ 手机。
 2. 首次打开后，点击底部 **「设置」**，完成四项后台保活配置：
    - **精确 GPS 定位权限** → 设为 **始终允许**
    - **常驻通知栏权限** → 开启
@@ -172,12 +172,14 @@ app/src/main/java/com/walkonline/app/
 │   ├── BootReceiver.kt              # 开机 / 升级 / 划掉后台自启动广播接收器
 │   └── OemAutoStartHelper.kt        # 国产主流 ROM 自启动白名单一键跳转
 └── ui/
-    ├── MapScreen.kt                 # 地图主屏（迷雾/多彩/回放/打卡/分享图入口）
+    ├── theme/Theme.kt               # 深邃夜幕 / 晨雾素雅双套语义色板与排版系统
+    ├── components/DesignComponents.kt # 悬浮导航坞、细描边卡片、分段胶囊与图标徽章
+    ├── MapScreen.kt                 # 地图主屏（暗色地图滤镜/竖向工具坞/底部遥测卡）
     ├── LifeScreen.kt                # 「版图」个人成就统计与常去地点管理
-    ├── HistoryScreen.kt             # 「足迹」按日/单次历史列表、分享图与导出
+    ├── HistoryScreen.kt             # 「足迹」日历徽章列表、分享图与导出
     ├── DailyTrackShareDialog.kt     # 每日轨迹分享图预览、主题切换、保存相册与分享弹窗
-    ├── SettingsScreen.kt            # 「设置」保活自检、GPX 导入、备份恢复与检查更新
-    ├── MainScreen.kt                # 底部导航容器与更新提示弹窗
+    ├── SettingsScreen.kt            # 「设置」暗黑模式切换、保活自检、GPX 导入与检查更新
+    ├── MainScreen.kt                # 悬浮底栏容器与更新提示弹窗
     └── MainViewModel.kt             # 响应式状态管理
 ```
 

@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.location.Location
@@ -15,6 +17,7 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.os.CancellationSignal
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -53,14 +57,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -98,12 +102,7 @@ import com.walkonline.app.map.MapLayerType
 import com.walkonline.app.map.MapTileSources
 import com.walkonline.app.service.LocationTrackingService
 import com.walkonline.app.service.TrackingLiveState
-import com.walkonline.app.ui.theme.BrandAmber
-import com.walkonline.app.ui.theme.BrandDark
-import com.walkonline.app.ui.theme.BrandGreen
-import com.walkonline.app.ui.theme.BrandRed
-import com.walkonline.app.ui.theme.BrandTeal
-import com.walkonline.app.ui.theme.TextMuted
+import com.walkonline.app.ui.theme.WalkTheme
 import kotlinx.coroutines.delay
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -147,6 +146,7 @@ fun MapScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val colors = WalkTheme.colors
 
     var layerMenuExpanded by remember { mutableStateOf(false) }
     var styleMenuExpanded by remember { mutableStateOf(false) }
@@ -227,9 +227,27 @@ fun MapScreen(
         }
     }
 
-    // Update tile source whenever map layer changes
-    LaunchedEffect(settings.mapLayer) {
+    // Update tile source & apply sleek midnight carto filter in dark mode (except satellite)
+    LaunchedEffect(settings.mapLayer, colors.isDark) {
         mapView.setTileSource(MapTileSources.getTileSource(settings.mapLayer))
+        val applyDarkTiles = colors.isDark && settings.mapLayer != MapLayerType.AMAP_SATELLITE
+        if (applyDarkTiles) {
+            val darkMatrix = ColorMatrix(
+                floatArrayOf(
+                    -0.73f, 0f, 0f, 0f, 200f,
+                    0f, -0.75f, 0f, 0f, 214f,
+                    0f, 0f, -0.75f, 0f, 229f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+            mapView.overlayManager.tilesOverlay.setColorFilter(ColorMatrixColorFilter(darkMatrix))
+            mapView.overlayManager.tilesOverlay.loadingBackgroundColor = AndroidColor.parseColor("#0B1220")
+            mapView.overlayManager.tilesOverlay.loadingLineColor = AndroidColor.parseColor("#182336")
+        } else {
+            mapView.overlayManager.tilesOverlay.setColorFilter(null)
+            mapView.overlayManager.tilesOverlay.loadingBackgroundColor = AndroidColor.parseColor("#F1F5F9")
+            mapView.overlayManager.tilesOverlay.loadingLineColor = AndroidColor.parseColor("#E2E8F0")
+        }
         mapView.invalidate()
     }
 
@@ -570,9 +588,10 @@ fun MapScreen(
             ) {
                 // Date / Filter pill
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = Color.White.copy(alpha = 0.94f),
-                    shadowElevation = 4.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    color = colors.surfaceOverlay,
+                    border = BorderStroke(1.dp, colors.border),
+                    shadowElevation = if (colors.isDark) 4.dp else 6.dp,
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Row(
@@ -585,12 +604,12 @@ fun MapScreen(
                                     onClick = { onStepDate(-1) },
                                     modifier = Modifier.size(32.dp)
                                 ) {
-                                    Icon(Icons.Default.ChevronLeft, contentDescription = "前一天", tint = BrandDark)
+                                    Icon(Icons.Default.ChevronLeft, contentDescription = "前一天", tint = colors.textPrimary)
                                 }
                                 Text(
                                     text = if (isToday) "今日 · ${mapFilter.dateKey}" else mapFilter.dateKey,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = BrandDark,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
@@ -605,23 +624,23 @@ fun MapScreen(
                                     Icon(
                                         Icons.Default.ChevronRight,
                                         contentDescription = "后一天",
-                                        tint = if (isToday) Color.LightGray else BrandDark
+                                        tint = if (isToday) colors.border else colors.textPrimary
                                     )
                                 }
                             }
                             is MapFilterMode.DateRange -> {
                                 Text(
                                     text = "${mapFilter.label}足迹",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = BrandTeal,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.accent,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
                             is MapFilterMode.BySession -> {
                                 Text(
                                     text = mapFilter.title,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = BrandTeal,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.accent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
@@ -631,7 +650,7 @@ fun MapScreen(
                                 Text(
                                     text = "全部开疆版图",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = BrandTeal,
+                                    color = colors.accent,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                 )
                             }
@@ -644,15 +663,15 @@ fun MapScreen(
                 // Render style switcher (多彩轨迹 / 迷雾点亮 / 经典路线) & Map layer switcher
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box {
+                        val isFog = settings.mapRenderStyle == MapRenderStyle.FOG_OF_WORLD
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = if (settings.mapRenderStyle == MapRenderStyle.FOG_OF_WORLD) {
-                                BrandDark
-                            } else {
-                                Color.White.copy(alpha = 0.94f)
-                            },
-                            shadowElevation = 4.dp,
-                            modifier = Modifier.clickable { styleMenuExpanded = true }
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (isFog) colors.accentSoft else colors.surfaceOverlay,
+                            border = BorderStroke(1.dp, if (isFog) colors.accent else colors.border),
+                            shadowElevation = if (colors.isDark) 4.dp else 6.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable { styleMenuExpanded = true }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -661,22 +680,14 @@ fun MapScreen(
                                 Icon(
                                     Icons.Default.AutoAwesome,
                                     contentDescription = "切换轨迹模式",
-                                    tint = if (settings.mapRenderStyle == MapRenderStyle.FOG_OF_WORLD) {
-                                        Color(0xFF38BDF8)
-                                    } else {
-                                        BrandTeal
-                                    },
+                                    tint = if (isFog) colors.accentOnSoft else colors.accent,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = settings.mapRenderStyle.displayName,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (settings.mapRenderStyle == MapRenderStyle.FOG_OF_WORLD) {
-                                        Color.White
-                                    } else {
-                                        BrandDark
-                                    }
+                                    color = if (isFog) colors.accentOnSoft else colors.textPrimary
                                 )
                             }
                         }
@@ -689,7 +700,8 @@ fun MapScreen(
                                     text = {
                                         Text(
                                             text = if (style == settings.mapRenderStyle) "✓ ${style.displayName}" else style.displayName,
-                                            fontWeight = if (style == settings.mapRenderStyle) FontWeight.Bold else FontWeight.Normal
+                                            fontWeight = if (style == settings.mapRenderStyle) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (style == settings.mapRenderStyle) colors.accent else colors.textPrimary
                                         )
                                     },
                                     onClick = {
@@ -703,19 +715,22 @@ fun MapScreen(
 
                     Box {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = Color.White.copy(alpha = 0.94f),
-                            shadowElevation = 4.dp,
-                            modifier = Modifier.clickable { layerMenuExpanded = true }
+                            shape = RoundedCornerShape(22.dp),
+                            color = colors.surfaceOverlay,
+                            border = BorderStroke(1.dp, colors.border),
+                            shadowElevation = if (colors.isDark) 4.dp else 6.dp,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable { layerMenuExpanded = true }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                             ) {
                                 Icon(
                                     Icons.Default.Layers,
                                     contentDescription = "切换底图",
-                                    tint = BrandTeal,
+                                    tint = colors.accent,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -729,7 +744,8 @@ fun MapScreen(
                                     text = {
                                         Text(
                                             text = if (layer == settings.mapLayer) "✓ ${layer.displayName}" else layer.displayName,
-                                            fontWeight = if (layer == settings.mapLayer) FontWeight.Bold else FontWeight.Normal
+                                            fontWeight = if (layer == settings.mapLayer) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (layer == settings.mapLayer) colors.accent else colors.textPrimary
                                         )
                                     },
                                     onClick = {
@@ -743,7 +759,7 @@ fun MapScreen(
                 }
             }
 
-            // Quick time range chips: 今日 / 本周 / 本月 / 今年 / 一生
+            // Quick time range chips: 今日 / 本周 / 本月 / 今年 / 版图
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -773,11 +789,12 @@ fun MapScreen(
             if (settings.mapRenderStyle == MapRenderStyle.SPEED_COLORED && displayedPoints.size >= 2) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.88f),
-                    shadowElevation = 2.dp
+                    color = colors.surfaceOverlay,
+                    border = BorderStroke(1.dp, colors.border),
+                    shadowElevation = if (colors.isDark) 2.dp else 4.dp
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -793,84 +810,105 @@ fun MapScreen(
                                 Text(
                                     text = band.shortLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = BrandDark
+                                    color = colors.textPrimary
                                 )
                             }
                         }
                         Text(
                             text = "km/h",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                 }
             }
         }
 
-        // Right-side utility FABs: Share Poster, Replay, Check-in Place, Fit Bounds, Recenter
-        Column(
+        // Right-side Unified Vertical Tool Dock
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = colors.surfaceOverlay,
+            border = BorderStroke(1.dp, colors.border),
+            shadowElevation = if (colors.isDark) 6.dp else 8.dp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 12.dp, bottom = 52.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(end = 12.dp, bottom = 72.dp)
         ) {
-            SmallFloatingActionButton(
-                onClick = {
-                    val targetDate = when (mapFilter) {
-                        is MapFilterMode.ByDate -> mapFilter.dateKey
-                        else -> TrackRepository.todayDateKey()
-                    }
-                    onOpenDailyPoster(targetDate)
-                },
-                containerColor = Color.White,
-                contentColor = BrandTeal
+            Column(
+                modifier = Modifier.padding(vertical = 4.dp, horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(Icons.Default.Image, contentDescription = "生成每日轨迹分享图")
-            }
-            if (displayedPoints.size >= 2) {
-                SmallFloatingActionButton(
+                MapRailButton(
+                    icon = Icons.Default.Image,
+                    contentDescription = "生成每日轨迹分享图",
+                    tint = colors.accent,
                     onClick = {
-                        if (isReplayMode) {
-                            isReplayMode = false
-                            isReplayPlaying = false
-                        } else {
-                            replayIndex = 0
-                            isReplayMode = true
-                            isReplayPlaying = true
+                        val targetDate = when (mapFilter) {
+                            is MapFilterMode.ByDate -> mapFilter.dateKey
+                            else -> TrackRepository.todayDateKey()
                         }
-                    },
-                    containerColor = if (isReplayMode) Color(0xFFA855F7) else Color.White,
-                    contentColor = if (isReplayMode) Color.White else BrandDark
-                ) {
-                    Icon(Icons.Default.PlayCircleOutline, contentDescription = "轨迹回放")
+                        onOpenDailyPoster(targetDate)
+                    }
+                )
+                if (displayedPoints.size >= 2) {
+                    HorizontalDivider(
+                        modifier = Modifier.width(24.dp),
+                        color = colors.borderSubtle
+                    )
+                    MapRailButton(
+                        icon = Icons.Default.PlayCircleOutline,
+                        contentDescription = "轨迹回放",
+                        tint = if (isReplayMode) colors.replay else colors.textPrimary,
+                        activeBackground = if (isReplayMode) colors.replaySoft else Color.Transparent,
+                        onClick = {
+                            if (isReplayMode) {
+                                isReplayMode = false
+                                isReplayPlaying = false
+                            } else {
+                                replayIndex = 0
+                                isReplayMode = true
+                                isReplayPlaying = true
+                            }
+                        }
+                    )
                 }
-            }
-            SmallFloatingActionButton(
-                onClick = { showCheckInDialog = true },
-                containerColor = Color.White,
-                contentColor = Color(0xFFEC4899)
-            ) {
-                Icon(Icons.Default.AddLocationAlt, contentDescription = "打卡标记地点")
-            }
-            SmallFloatingActionButton(
-                onClick = {
-                    onToggleFollowLocation(false)
-                    fitTrigger++
-                },
-                containerColor = Color.White,
-                contentColor = BrandDark
-            ) {
-                Icon(Icons.Default.FitScreen, contentDescription = "全览轨迹")
-            }
-            SmallFloatingActionButton(
-                onClick = {
-                    onToggleFollowLocation(true)
-                    recenterTrigger++
-                },
-                containerColor = if (settings.followLocation) BrandTeal else Color.White,
-                contentColor = if (settings.followLocation) Color.White else BrandDark
-            ) {
-                Icon(Icons.Default.MyLocation, contentDescription = "定位当前位置")
+                HorizontalDivider(
+                    modifier = Modifier.width(24.dp),
+                    color = colors.borderSubtle
+                )
+                MapRailButton(
+                    icon = Icons.Default.AddLocationAlt,
+                    contentDescription = "打卡标记地点",
+                    tint = colors.pin,
+                    onClick = { showCheckInDialog = true }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.width(24.dp),
+                    color = colors.borderSubtle
+                )
+                MapRailButton(
+                    icon = Icons.Default.FitScreen,
+                    contentDescription = "全览轨迹",
+                    tint = colors.textPrimary,
+                    onClick = {
+                        onToggleFollowLocation(false)
+                        fitTrigger++
+                    }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.width(24.dp),
+                    color = colors.borderSubtle
+                )
+                MapRailButton(
+                    icon = Icons.Default.MyLocation,
+                    contentDescription = "定位当前位置",
+                    tint = if (settings.followLocation) colors.accentOnSoft else colors.textPrimary,
+                    activeBackground = if (settings.followLocation) colors.accentSoft else Color.Transparent,
+                    onClick = {
+                        onToggleFollowLocation(true)
+                        recenterTrigger++
+                    }
+                )
             }
         }
 
@@ -884,10 +922,12 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.White.copy(alpha = 0.96f),
-                shadowElevation = 8.dp
+                    .navigationBarsPadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+                shape = RoundedCornerShape(26.dp),
+                color = colors.surfaceOverlay,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 8.dp else 10.dp
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -899,19 +939,19 @@ fun MapScreen(
                             Text(
                                 text = "轨迹回放 · ${replayIndex + 1} / ${displayedPoints.size}",
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = BrandDark
+                                color = colors.textPrimary
                             )
                             Text(
                                 text = timeFmt.format(Instant.ofEpochMilli(currentPt.timestamp)),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextMuted
+                                color = colors.textMuted
                             )
                         }
                         IconButton(onClick = {
                             isReplayMode = false
                             isReplayPlaying = false
                         }) {
-                            Icon(Icons.Default.Close, contentDescription = "退出回放")
+                            Icon(Icons.Default.Close, contentDescription = "退出回放", tint = colors.textSecondary)
                         }
                     }
 
@@ -944,7 +984,10 @@ fun MapScreen(
                                 isReplayPlaying = !isReplayPlaying
                             },
                             shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFA855F7))
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.replay,
+                                contentColor = Color.White
+                            )
                         ) {
                             Icon(
                                 if (isReplayPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -961,10 +1004,12 @@ fun MapScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                shape = RoundedCornerShape(24.dp),
-                color = Color.White.copy(alpha = 0.96f),
-                shadowElevation = 8.dp
+                    .navigationBarsPadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
+                shape = RoundedCornerShape(26.dp),
+                color = colors.surfaceOverlay,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 8.dp else 10.dp
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Row(
@@ -972,46 +1017,76 @@ fun MapScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            val dotColor = when {
-                                liveState.isRunning && !liveState.isPaused -> BrandGreen
-                                liveState.isRunning && liveState.isPaused -> BrandAmber
-                                else -> Color(0xFF94A3B8)
+                        val dotColor = when {
+                            liveState.isRunning && !liveState.isPaused -> colors.positive
+                            liveState.isRunning && liveState.isPaused -> colors.warning
+                            else -> colors.textMuted
+                        }
+                        val statusBg = when {
+                            liveState.isRunning && !liveState.isPaused -> colors.positiveSoft
+                            liveState.isRunning && liveState.isPaused -> colors.warningSoft
+                            else -> colors.surfaceElevated
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = statusBg
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = liveState.statusMessage,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.textPrimary
+                                )
                             }
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = liveState.statusMessage,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = BrandDark
-                            )
                         }
 
                         val accuracy = liveState.latestAccuracyMeters
                         if (accuracy != null && liveState.isRunning) {
-                            Text(
-                                text = "精度 ±${accuracy.toInt()}m",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.surfaceElevated
+                            ) {
+                                Text(
+                                    text = "精度 ±${accuracy.toInt()}m",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textMuted,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
                         } else if (!hasLocationPermission) {
-                            Text(
-                                text = "需授予定位权限",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = BrandAmber
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.warningSoft
+                            ) {
+                                Text(
+                                    text = "需授予定位权限",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.warning,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                     }
 
                     Spacer(Modifier.height(10.dp))
 
+                    // Recessed Telemetry Strip
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.surfaceElevated)
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         MetricItem(
@@ -1048,15 +1123,18 @@ fun MapScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(46.dp),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandTeal)
+                            shape = RoundedCornerShape(15.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.accent,
+                                contentColor = colors.onAccent
+                            )
                         ) {
                             Icon(Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "开启开疆 · 后台轨迹记录",
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     } else {
@@ -1064,25 +1142,35 @@ fun MapScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    if (liveState.isPaused) onResumeTracking() else onPauseTracking()
-                                },
+                            Surface(
+                                shape = RoundedCornerShape(15.dp),
+                                color = colors.surfaceElevated,
+                                border = BorderStroke(1.dp, colors.border),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .clickable {
+                                        if (liveState.isPaused) onResumeTracking() else onPauseTracking()
+                                    }
                             ) {
-                                Icon(
-                                    imageVector = if (liveState.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                                    contentDescription = null
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = if (liveState.isPaused) "继续记录" else "暂停",
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (liveState.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                        contentDescription = null,
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = if (liveState.isPaused) "继续记录" else "暂停",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary
+                                    )
+                                }
                             }
 
                             Button(
@@ -1090,15 +1178,18 @@ fun MapScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = BrandRed),
+                                shape = RoundedCornerShape(15.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.danger,
+                                    contentColor = Color.White
+                                ),
                                 contentPadding = PaddingValues(horizontal = 12.dp)
                             ) {
                                 Icon(Icons.Default.Stop, contentDescription = null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     text = "结束本次",
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -1125,23 +1216,52 @@ fun MapScreen(
 }
 
 @Composable
+private fun MapRailButton(
+    icon: ImageVector,
+    contentDescription: String,
+    tint: Color,
+    onClick: () -> Unit,
+    activeBackground: Color = Color.Transparent
+) {
+    Box(
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(activeBackground)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
 private fun QuickRangePill(
     label: String,
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val colors = WalkTheme.colors
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = if (selected) BrandTeal else Color.White.copy(alpha = 0.92f),
-        shadowElevation = 2.dp,
-        modifier = Modifier.clickable(onClick = onClick)
+        color = if (selected) colors.accent else colors.surfaceOverlay,
+        border = BorderStroke(1.dp, if (selected) colors.accent else colors.border),
+        shadowElevation = if (colors.isDark) 2.dp else 4.dp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium.copy(
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
-            color = if (selected) Color.White else BrandDark,
+            color = if (selected) colors.onAccent else colors.textPrimary,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
@@ -1154,6 +1274,7 @@ private fun CheckInPlaceDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, category: String, note: String) -> Unit
 ) {
+    val colors = WalkTheme.colors
     var name by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("打卡") }
     var note by remember { mutableStateOf("") }
@@ -1161,13 +1282,17 @@ private fun CheckInPlaceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("打卡标记当前地点") },
+        containerColor = colors.surface,
+        titleContentColor = colors.textPrimary,
+        textContentColor = colors.textSecondary,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text("打卡标记当前地点", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     text = String.format(Locale.US, "坐标: %.5f, %.5f", latitude, longitude),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
                 OutlinedTextField(
                     value = name,
@@ -1199,11 +1324,11 @@ private fun CheckInPlaceDialog(
         },
         confirmButton = {
             TextButton(onClick = { onConfirm(name, category, note) }) {
-                Text("保存地标", fontWeight = FontWeight.Bold)
+                Text("保存地标", color = colors.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text("取消", color = colors.textMuted) }
         }
     )
 }
@@ -1215,6 +1340,7 @@ private fun MetricItem(
     unit: String,
     modifier: Modifier = Modifier
 ) {
+    val colors = WalkTheme.colors
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1226,7 +1352,7 @@ private fun MetricItem(
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 ),
-                color = BrandDark,
+                color = colors.textPrimary,
                 maxLines = 1
             )
             if (unit.isNotEmpty()) {
@@ -1234,7 +1360,7 @@ private fun MetricItem(
                 Text(
                     text = unit,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
         }
@@ -1242,7 +1368,7 @@ private fun MetricItem(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = TextMuted
+            color = colors.textMuted
         )
     }
 }

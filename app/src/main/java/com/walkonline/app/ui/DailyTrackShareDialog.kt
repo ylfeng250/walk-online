@@ -1,8 +1,10 @@
 package com.walkonline.app.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,18 +18,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,9 +58,9 @@ import com.walkonline.app.map.MapLayerType
 import com.walkonline.app.share.DailyPosterModel
 import com.walkonline.app.share.DailyTrackPosterRenderer
 import com.walkonline.app.share.PosterTheme
-import com.walkonline.app.ui.theme.BrandDark
-import com.walkonline.app.ui.theme.BrandTeal
-import com.walkonline.app.ui.theme.TextMuted
+import com.walkonline.app.ui.components.SegmentOption
+import com.walkonline.app.ui.components.SegmentedPillBar
+import com.walkonline.app.ui.theme.WalkTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -68,12 +71,22 @@ fun DailyTrackShareDialog(
     onSaveToGallery: suspend (Bitmap, String) -> Unit,
     onShareBitmap: suspend (Bitmap, String) -> Unit
 ) {
-    var selectedTheme by remember { mutableStateOf(PosterTheme.DARK) }
+    val colors = WalkTheme.colors
+    var selectedTheme by remember {
+        mutableStateOf(if (colors.isDark) PosterTheme.DARK else PosterTheme.LIGHT)
+    }
     var showMapTiles by remember { mutableStateOf(false) }
     var renderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var isRendering by remember { mutableStateOf(true) }
     var isSavingOrSharing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val themeOptions = remember {
+        listOf(
+            SegmentOption(PosterTheme.DARK, PosterTheme.DARK.displayName, Icons.Default.DarkMode),
+            SegmentOption(PosterTheme.LIGHT, PosterTheme.LIGHT.displayName, Icons.Default.LightMode)
+        )
+    }
 
     LaunchedEffect(model, selectedTheme, showMapTiles, mapLayer) {
         isRendering = true
@@ -97,9 +110,10 @@ fun DailyTrackShareDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = Color.White,
-            shadowElevation = 12.dp,
+            shape = RoundedCornerShape(26.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.border),
+            shadowElevation = 16.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
@@ -120,16 +134,27 @@ fun DailyTrackShareDialog(
                         Text(
                             text = "每日轨迹分享图",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = BrandDark
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "${model.dateKey} · 1080×1440 高清 PNG",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "关闭", tint = TextMuted)
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.surfaceElevated)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "关闭",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
 
@@ -138,8 +163,8 @@ fun DailyTrackShareDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(3f / 4f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color(0xFF0F172A)),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.surfaceElevated),
                     contentAlignment = Alignment.Center
                 ) {
                     val bmp = renderedBitmap
@@ -167,31 +192,49 @@ fun DailyTrackShareDialog(
                     }
                 }
 
-                // Theme & Map backdrop options
+                // Theme Segmented Bar + Map Backdrop Toggle Pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PosterTheme.entries.forEach { theme ->
-                        FilterChip(
-                            selected = selectedTheme == theme,
-                            onClick = { selectedTheme = theme },
-                            label = { Text(theme.displayName) }
-                        )
-                    }
-                    FilterChip(
-                        selected = showMapTiles,
-                        onClick = { showMapTiles = !showMapTiles },
-                        label = { Text("地图底图") },
-                        leadingIcon = {
+                    SegmentedPillBar(
+                        options = themeOptions,
+                        selected = selectedTheme,
+                        onSelect = { selectedTheme = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (showMapTiles) colors.accentSoft else colors.surfaceElevated,
+                        border = BorderStroke(
+                            1.dp,
+                            if (showMapTiles) colors.accent else colors.borderSubtle
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showMapTiles = !showMapTiles }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
                             Icon(
                                 Icons.Default.Map,
                                 contentDescription = null,
+                                tint = if (showMapTiles) colors.accentOnSoft else colors.textMuted,
                                 modifier = Modifier.size(16.dp)
                             )
+                            Text(
+                                text = "底图",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (showMapTiles) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (showMapTiles) colors.accentOnSoft else colors.textSecondary
+                            )
                         }
-                    )
+                    }
                 }
 
                 // Primary Actions: Save to Gallery & Share
@@ -199,24 +242,42 @@ fun DailyTrackShareDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilledTonalButton(
-                        onClick = {
-                            val bmp = renderedBitmap ?: return@FilledTonalButton
-                            scope.launch {
-                                isSavingOrSharing = true
-                                onSaveToGallery(bmp, model.dateKey)
-                                isSavingOrSharing = false
-                            }
-                        },
-                        enabled = renderedBitmap != null && !isRendering && !isSavingOrSharing,
-                        shape = RoundedCornerShape(14.dp),
+                    Surface(
+                        shape = RoundedCornerShape(15.dp),
+                        color = colors.surfaceElevated,
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .clickable(
+                                enabled = renderedBitmap != null && !isRendering && !isSavingOrSharing
+                            ) {
+                                val bmp = renderedBitmap ?: return@clickable
+                                scope.launch {
+                                    isSavingOrSharing = true
+                                    onSaveToGallery(bmp, model.dateKey)
+                                    isSavingOrSharing = false
+                                }
+                            }
                     ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("保存到相册", fontWeight = FontWeight.SemiBold)
+                        Row(
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Default.Download,
+                                contentDescription = null,
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "保存到相册",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.textPrimary
+                            )
+                        }
                     }
 
                     Button(
@@ -229,15 +290,18 @@ fun DailyTrackShareDialog(
                             }
                         },
                         enabled = renderedBitmap != null && !isRendering && !isSavingOrSharing,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandTeal),
+                        shape = RoundedCornerShape(15.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.accent,
+                            contentColor = colors.onAccent
+                        ),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                     ) {
                         Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("分享图片", fontWeight = FontWeight.SemiBold)
+                        Text("分享图片", fontWeight = FontWeight.Bold)
                     }
                 }
             }

@@ -1,9 +1,13 @@
 package com.walkonline.app.service
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.walkonline.app.WalkOnlineApp
 
 /**
@@ -35,6 +39,24 @@ class BootReceiver : BroadcastReceiver() {
 
         if (!shouldStart) {
             Log.d(TAG, "Ignoring $action (autoStart=${settings.autoResumeOnBoot}, wasActive=$wasActive)")
+            return
+        }
+
+        val hasForegroundLocation =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED
+        val hasBackgroundLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+        if (!hasForegroundLocation || !hasBackgroundLocation) {
+            Log.w(
+                TAG,
+                "Skipping background auto-start on $action: missing location permission " +
+                    "(fg=$hasForegroundLocation, bg=$hasBackgroundLocation)"
+            )
             return
         }
 

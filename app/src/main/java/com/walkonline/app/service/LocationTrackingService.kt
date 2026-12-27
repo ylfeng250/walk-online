@@ -151,7 +151,11 @@ class LocationTrackingService : Service() {
             return
         }
 
-        promoteToForeground()
+        if (!promoteToForeground()) {
+            updateState { it.copy(statusMessage = "请授予「始终允许」定位权限以支持后台自启") }
+            stopSelf()
+            return
+        }
         acquireWakeLock()
 
         val app = application as WalkOnlineApp
@@ -467,17 +471,26 @@ class LocationTrackingService : Service() {
         }
     }
 
-    private fun promoteToForeground() {
+    private fun promoteToForeground(): Boolean {
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Cannot promote location FGS without eligible permission/state", e)
+            false
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Foreground service start not allowed from current background state", e)
+            false
         }
     }
 

@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.walkonline.app.BuildConfig
 import com.walkonline.app.WalkOnlineApp
+import com.walkonline.app.data.AppThemeMode
 import com.walkonline.app.data.DailySummary
 import com.walkonline.app.data.MapRenderStyle
 import com.walkonline.app.data.PlaceEntity
@@ -263,6 +264,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setMapRenderStyle(style: MapRenderStyle) {
         settingsStore.setMapRenderStyle(style)
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        settingsStore.setThemeMode(mode)
     }
 
     fun setTrackingProfile(profile: TrackingProfile) {
