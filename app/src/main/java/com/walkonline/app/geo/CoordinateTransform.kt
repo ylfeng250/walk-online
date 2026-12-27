@@ -45,6 +45,24 @@ object CoordinateTransform {
     }
 
     /**
+     * Inverse of [wgs84ToGcj02]. GCJ-02 has no closed-form inverse, so this iterates the
+     * forward transform; three rounds already converge to well under a centimetre.
+     */
+    fun gcj02ToWgs84(lat: Double, lng: Double): LatLng {
+        if (isOutOfChina(lat, lng)) {
+            return LatLng(lat, lng)
+        }
+        var wgsLat = lat
+        var wgsLng = lng
+        repeat(4) {
+            val gcj = wgs84ToGcj02(wgsLat, wgsLng)
+            wgsLat += lat - gcj.latitude
+            wgsLng += lng - gcj.longitude
+        }
+        return LatLng(wgsLat, wgsLng)
+    }
+
+    /**
      * Haversine great-circle distance in meters between two WGS-84 points.
      */
     fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {

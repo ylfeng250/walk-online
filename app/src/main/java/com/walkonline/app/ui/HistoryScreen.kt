@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Route
@@ -68,6 +69,7 @@ fun HistoryScreen(
     onViewSessionOnMap: (TrackSessionEntity) -> Unit,
     onViewAllOnMap: () -> Unit,
     onExportDate: (String, Boolean) -> Unit,
+    onShareDatePoster: (String) -> Unit,
     onExportSession: (TrackSessionEntity, Boolean) -> Unit,
     onDeleteDate: (String) -> Unit,
     onDeleteSession: (Long) -> Unit
@@ -181,6 +183,7 @@ fun HistoryScreen(
                         DailySummaryCard(
                             summary = summary,
                             onClick = { onViewDateOnMap(summary.dateKey) },
+                            onSharePoster = { onShareDatePoster(summary.dateKey) },
                             onExportGpx = { onExportDate(summary.dateKey, false) },
                             onDelete = { pendingDeleteDate = summary.dateKey }
                         )
@@ -258,6 +261,7 @@ private fun SummaryStat(value: String, label: String) {
 private fun DailySummaryCard(
     summary: DailySummary,
     onClick: () -> Unit,
+    onSharePoster: () -> Unit,
     onExportGpx: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -299,8 +303,11 @@ private fun DailySummaryCard(
                 )
             }
 
+            IconButton(onClick = onSharePoster) {
+                Icon(Icons.Default.Image, contentDescription = "生成分享图", tint = BrandTeal)
+            }
             IconButton(onClick = onExportGpx) {
-                Icon(Icons.Default.Share, contentDescription = "导出 GPX", tint = BrandTeal)
+                Icon(Icons.Default.Share, contentDescription = "导出 GPX", tint = TextMuted)
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = "删除", tint = TextMuted)

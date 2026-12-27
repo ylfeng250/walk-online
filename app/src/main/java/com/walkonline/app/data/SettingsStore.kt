@@ -75,6 +75,12 @@ class SettingsStore(context: Context) {
 
     fun wasTrackingActive(): Boolean = prefs.getBoolean(KEY_WAS_TRACKING, false)
 
+    fun skippedUpdateVersion(): String? = prefs.getString(KEY_SKIPPED_UPDATE_VERSION, null)
+
+    fun setSkippedUpdateVersion(version: String?) {
+        prefs.edit().putString(KEY_SKIPPED_UPDATE_VERSION, version).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "walk_online_settings"
         private const val KEY_PROFILE = "tracking_profile"
@@ -83,5 +89,6 @@ class SettingsStore(context: Context) {
         private const val KEY_AUTO_RESUME = "auto_resume_on_boot"
         private const val KEY_FOLLOW_LOCATION = "follow_location"
         private const val KEY_WAS_TRACKING = "was_tracking_active"
+        private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
     }
 }

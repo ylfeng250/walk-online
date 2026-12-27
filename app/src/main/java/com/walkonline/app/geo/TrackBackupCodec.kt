@@ -4,7 +4,6 @@ import com.walkonline.app.data.PlaceEntity
 import com.walkonline.app.data.TrackPointEntity
 import com.walkonline.app.data.TrackRepository
 import com.walkonline.app.data.TrackSessionEntity
-import java.time.Instant
 import java.util.Locale
 
 data class DecodedBackupPackage(
@@ -117,11 +116,10 @@ object TrackBackupCodec {
     }
 
     fun decodeImportPackage(rawText: String, fallbackTitle: String = "导入行程"): DecodedBackupPackage {
-        val trimmed = rawText.trimStart()
+        val trimmed = rawText.removePrefix("\uFEFF").trimStart()
         return when {
             trimmed.startsWith("{") -> decodeBackupJsonPackage(trimmed)
-            trimmed.contains("<trkpt", ignoreCase = true) || trimmed.contains("<gpx", ignoreCase = true) ->
-                DecodedBackupPackage(sessions = decodeGpx(trimmed, fallbackTitle))
+            looksLikeGpx(trimmed) -> DecodedBackupPackage(sessions = GpxParser.parse(trimmed, fallbackTitle))
             else -> throw IllegalArgumentException("不支持的文件格式，请选择开疆 .json 备份文件或标准 .gpx 文件")
         }
     }
@@ -195,66 +193,9 @@ object TrackBackupCodec {
         return DecodedBackupPackage(sessions = sessions, places = places)
     }
 
-    private fun decodeGpx(xml: String, fallbackTitle: String): List<BackupSession> {
-        val nameMatch = Regex("<name>(.*?)</name>", RegexOption.DOT_MATCHES_ALL).find(xml)
-        val title = nameMatch?.groupValues?.getOrNull(1)
-            ?.replace("&lt;", "<")
-            ?.replace("&gt;", ">")
-            ?.replace("&quot;", "\"")
-            ?.replace("&apos;", "'")
-            ?.replace("&amp;", "&")
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: fallbackTitle
-
-        val trkptRegex = Regex(
-            "<trkpt\\s+([^>]+)>(.*?)</trkpt>",
-            setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-        )
-        val latRegex = Regex("lat=\"([^\"]+)\"")
-        val lonRegex = Regex("lon=\"([^\"]+)\"")
-        val eleRegex = Regex("<ele>([^<]+)</ele>", RegexOption.IGNORE_CASE)
-        val timeRegex = Regex("<time>([^<]+)</time>", RegexOption.IGNORE_CASE)
-
-        val baseTime = System.currentTimeMillis()
-        val points = mutableListOf<BackupPoint>()
-        trkptRegex.findAll(xml).forEachIndexed { idx, match ->
-            val attrs = match.groupValues[1]
-            val body = match.groupValues[2]
-            val lat = latRegex.find(attrs)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@forEachIndexed
-            val lon = lonRegex.find(attrs)?.groupValues?.get(1)?.toDoubleOrNull() ?: return@forEachIndexed
-            val ele = eleRegex.find(body)?.groupValues?.get(1)?.trim()?.toDoubleOrNull() ?: 0.0
-            val tsStr = timeRegex.find(body)?.groupValues?.get(1)?.trim()
-            val ts = tsStr?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }
-                ?: (baseTime + idx * 5_000L)
-            points.add(
-                BackupPoint(
-                    latitude = lat,
-                    longitude = lon,
-                    altitude = ele,
-                    timestamp = ts,
-                    provider = "gpx"
-                )
-            )
-        }
-        if (points.isEmpty()) {
-            throw IllegalArgumentException("GPX 文件中未找到有效的轨迹点")
-        }
-        points.sortBy { it.timestamp }
-        val startTime = points.first().timestamp
-        val endTime = points.last().timestamp
-        return listOf(
-            BackupSession(
-                title = title,
-                dateKey = TrackRepository.epochToDateKey(startTime),
-                startTime = startTime,
-                endTime = endTime,
-                totalDistanceMeters = computeDistance(points),
-                activeDurationMs = (endTime - startTime).coerceAtLeast(0L),
-                maxSpeedMps = 0f,
-                points = points
-            )
-        )
+    fun looksLikeGpx(text: String): Boolean {
+        val head = text.removePrefix("\uFEFF").take(4_096)
+        return Regex("<(\\w+:)?(gpx|trkpt|rtept)\\b", RegexOption.IGNORE_CASE).containsMatchIn(head)
     }
 
     private fun computeDistance(points: List<BackupPoint>): Double {
@@ -299,7 +240,7 @@ object TrackBackupCodec {
 /**
  * Lightweight zero-dependency recursive-descent JSON parser.
  */
-private class MiniJsonParser(private val src: String) {
+internal class MiniJsonParser(private val src: String) {
     private var pos = 0
 
     fun parseValue(): Any? {

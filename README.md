@@ -7,7 +7,7 @@
     <img src="https://img.shields.io/badge/Kotlin-1.9%20%2B%20Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin Compose" />
     <img src="https://img.shields.io/badge/Map-osmdroid%20(Zero%20API%20Key)-0E7490" alt="Zero API Key" />
     <img src="https://img.shields.io/badge/Privacy-100%25%20Local%20SQLite-10B981" alt="100% Local" />
-    <img src="https://img.shields.io/badge/Version-v2.1.0-0284C7" alt="v2.1.0" />
+    <img src="https://img.shields.io/badge/Version-v2.3.0-0284C7" alt="v2.3.0" />
   </p>
 </div>
 
@@ -59,9 +59,10 @@
         <b>更多内置亮点：</b><br /><br />
         • <b>三种渲染模式</b>：迷雾点亮 / 多彩速度轨迹 / 经典路线<br />
         • <b>时间范围快切</b>：今日 / 本周 / 本月 / 今年 / 版图<br />
+        • <b>每日轨迹分享图</b>：深色/浅色双主题高清海报，支持保存到相册<br />
+        • <b>独立 GPX 批量导入</b>：支持码表与徒步软件轨迹、WGS-84/GCJ-02 切换<br />
+        • <b>GitHub 检查更新</b>：启动自动提醒与设置页手动检查<br />
         • <b>轨迹动态回放</b>：支持 1x / 5x / 20x 倍速播放<br />
-        • <b>自动停留点识别</b>：停留满 8 分钟自动归类常去地<br />
-        • <b>一键打卡地标</b>：家 / 公司 / 美食 / 旅行 / 备注<br />
         • <b>多套底图切换</b>：高德标准 / 高德卫星 / ArcGIS / OSM
       </p>
     </td>
@@ -104,19 +105,25 @@
 - **自动停留点发现**：扫描历史轨迹，自动识别在半径 120 米内停留超过 8 分钟的常去地点并统计到访次数与累计停留时长。
 - **手动打卡**：地图页一键标记当前位置，自定义名称、分类与心情备注。
 
-### 5. 本地存储、导出备份与无缝升级
+### 5. 每日轨迹分享海报
+- 在 **地图页** 右侧按钮或 **足迹历史 → 按日期汇总** 卡片中一键生成任意日期的高清 `1080×1440`（3:4）行动轨迹分享图。
+- **双主题实时切换**：提供 **夜幕流光（深色纯轨迹）** 与 **素雅卡片（浅色卡片风）** 两套配色，并支持一键开关 **叠加真实地图底图**（离线时自动退回矢量网格，默认纯网格保护街道隐私）。
+- 完整呈现当日日期、速度分色轨迹、起终点标记、动态比例尺、总里程、出行时段、记录时长、今日开拓面积、行程段数与速度区间占比条，支持直接 **保存到本地相册（图片/开疆）** 或调起系统分享。
+
+### 6. 本地存储、GPX 导入备份与检查更新
 - **轻量持久化**：本地 Room SQLite 数据库（`walk_online.db`），单点含索引约 ~200 字节；普通通勤用户连续记录 **2 年仅约 0.13 ~ 0.7 GB**。
+- **独立 GPX 批量导入**：设置页内置「导入 GPX 轨迹」卡片，支持一次多选导入佳明、高驰、Strava、行者、两步路、六只脚等码表与徒步软件导出的 `.gpx` 文件；支持切换 **WGS-84 / GCJ-02** 坐标系，兼容单文件多条轨迹与扩展速度字段，自动去重。
 - **多格式导出 & 导入恢复**：
   - **完整备份 `.json`**：无损导出全部行程、轨迹点与打卡地点，支持换机/重装后一键导入并自动去重。
-  - **标准 `.gpx`（GPX 1.1）**：通用轨迹格式，可导入两步路、奥维、Google Earth、Strava 等软件，也支持从外部 `.gpx` 导入本 App。
-  - **标准 `.geojson`**：方便用于 QGIS、Mapbox 或 Python 数据分析。
+  - **标准 `.gpx`（GPX 1.1）** / **`.geojson`**：通用轨迹格式，方便在外部地图或数据分析软件中使用。
+- **GitHub 版本检查更新**：打开 App 时自动静默查询 GitHub Releases 最新正式版，有更新时弹窗展示版本说明并支持一键跳转浏览器下载覆盖安装（或选择跳过此版本）；设置页「关于与更新」也支持随时手动检查。
 - **同签名覆盖升级**：使用固定签名密钥打包升级时，直接覆盖安装即可自动保留全部历史数据（Room 已内置 `MIGRATION_1_2` 无损迁移）。
 
 ---
 
 ## 快速安装与使用建议
 
-1. 前往 **[Releases](https://github.com/ylfeng250/walk-online/releases)** 下载最新签名版 APK（当前为 [`kaijiang-v2.1.0.apk`](https://github.com/ylfeng250/walk-online/releases/download/v2.1.0/kaijiang-v2.1.0.apk)）安装到 Android 8.0+ 手机。
+1. 前往 **[Releases](https://github.com/ylfeng250/walk-online/releases)** 下载最新签名版 APK（当前为 [`kaijiang-v2.3.0.apk`](https://github.com/ylfeng250/walk-online/releases/download/v2.3.0/kaijiang-v2.3.0.apk)）安装到 Android 8.0+ 手机。
 2. 首次打开后，点击底部 **「设置」**，完成四项后台保活配置：
    - **精确 GPS 定位权限** → 设为 **始终允许**
    - **常驻通知栏权限** → 开启
@@ -149,20 +156,28 @@ app/src/main/java/com/walkonline/app/
 │   ├── MotionKalmanFilter.kt        # 匀速运动模型卡尔曼（位置 + 速度，融合多普勒）
 │   ├── FootprintAnalytics.kt        # 探索面积网格、速度分段、停留点检测、Douglas-Peucker 抽稀
 │   ├── TrackExporter.kt             # GPX 1.1 & GeoJSON 导出器
-│   └── TrackBackupCodec.kt          # 零依赖 JSON 完整备份编解码 & GPX 导入解析器
+│   ├── GpxParser.kt                 # 独立 GPX 解析器（多轨/时区/WGS-84与GCJ-02）
+│   └── TrackBackupCodec.kt          # 零依赖 JSON 完整备份编解码 & 导入分发
 ├── map/
 │   ├── MapTileSources.kt            # 高德标准 / 高德卫星 / ArcGIS / OSM 瓦片源
 │   └── FogOfWorldOverlay.kt         # 迷雾点亮世界自定义 Canvas Overlay
+├── share/
+│   ├── DailyTrackPosterData.kt      # 每日轨迹海报数据模型、Web Mercator 投影与比例尺计算
+│   ├── DailyTrackPosterRenderer.kt  # 1080×1440 深浅双主题海报 Canvas 渲染与瓦片拼接
+│   └── PosterStorage.kt             # 本地相册保存（MediaStore）与系统分享文件输出
+├── update/
+│   └── UpdateChecker.kt             # GitHub Releases 最新版本查询与版本号比对
 ├── service/
 │   ├── LocationTrackingService.kt   # 前台定位服务、WakeLock、通知栏控制与跨天切分
 │   ├── BootReceiver.kt              # 开机 / 升级 / 划掉后台自启动广播接收器
 │   └── OemAutoStartHelper.kt        # 国产主流 ROM 自启动白名单一键跳转
 └── ui/
-    ├── MapScreen.kt                 # 地图主屏（迷雾/多彩/回放/打卡/实时遥测）
+    ├── MapScreen.kt                 # 地图主屏（迷雾/多彩/回放/打卡/分享图入口）
     ├── LifeScreen.kt                # 「版图」个人成就统计与常去地点管理
-    ├── HistoryScreen.kt             # 「足迹」按日/单次历史列表与导出
-    ├── SettingsScreen.kt            # 「设置」保活自检、采点频率与备份恢复
-    ├── MainScreen.kt                # 底部导航容器
+    ├── HistoryScreen.kt             # 「足迹」按日/单次历史列表、分享图与导出
+    ├── DailyTrackShareDialog.kt     # 每日轨迹分享图预览、主题切换、保存相册与分享弹窗
+    ├── SettingsScreen.kt            # 「设置」保活自检、GPX 导入、备份恢复与检查更新
+    ├── MainScreen.kt                # 底部导航容器与更新提示弹窗
     └── MainViewModel.kt             # 响应式状态管理
 ```
 

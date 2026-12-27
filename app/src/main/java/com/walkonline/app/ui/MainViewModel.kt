@@ -1,8 +1,12 @@
 package com.walkonline.app.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.walkonline.app.BuildConfig
 import com.walkonline.app.WalkOnlineApp
 import com.walkonline.app.data.DailySummary
 import com.walkonline.app.data.MapRenderStyle
@@ -11,7 +15,10 @@ import com.walkonline.app.data.TrackPointEntity
 import com.walkonline.app.data.TrackRepository
 import com.walkonline.app.data.TrackSessionEntity
 import com.walkonline.app.data.UserSettings
+import com.walkonline.app.geo.BackupSession
 import com.walkonline.app.geo.FootprintAnalytics
+import com.walkonline.app.geo.GpxCoordinateSystem
+import com.walkonline.app.geo.GpxParser
 import com.walkonline.app.geo.LifeStats
 import com.walkonline.app.geo.TrackBackupCodec
 import com.walkonline.app.geo.TrackExporter
@@ -19,6 +26,11 @@ import com.walkonline.app.geo.TrackingProfile
 import com.walkonline.app.map.MapLayerType
 import com.walkonline.app.service.LocationTrackingService
 import com.walkonline.app.service.TrackingLiveState
+import com.walkonline.app.share.DailyPosterMath
+import com.walkonline.app.share.DailyPosterModel
+import com.walkonline.app.share.PosterStorage
+import com.walkonline.app.update.ReleaseInfo
+import com.walkonline.app.update.UpdateChecker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,6 +127,55 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LifeStats())
+
+    val installedVersion: String = BuildConfig.VERSION_NAME
+
+    private val _availableUpdate = MutableStateFlow<ReleaseInfo?>(null)
+    val availableUpdate: StateFlow<ReleaseInfo?> = _availableUpdate.asStateFlow()
+
+    private val _isCheckingUpdate = MutableStateFlow(false)
+    val isCheckingUpdate: StateFlow<Boolean> = _isCheckingUpdate.asStateFlow()
+
+    private val _dailyPosterModel = MutableStateFlow<DailyPosterModel?>(null)
+    val dailyPosterModel: StateFlow<DailyPosterModel?> = _dailyPosterModel.asStateFlow()
+
+    init {
+        // ViewModel outlives rotation, so this runs once per app launch
+        checkForUpdates(manual = false)
+    }
+
+    /**
+     * Automatic checks stay silent on failure and respect "skip this version";
+     * a manual check always reports its outcome and shows any newer release.
+     */
+    fun checkForUpdates(manual: Boolean) {
+        if (_isCheckingUpdate.value) return
+        _isCheckingUpdate.value = true
+        viewModelScope.launch {
+            runCatching {
+                UpdateChecker.fetchLatestRelease("WalkOnline/$installedVersion (Android)")
+            }.onSuccess { release ->
+                val newer = UpdateChecker.isNewer(release.versionName, installedVersion)
+                val skipped = settingsStore.skippedUpdateVersion() == release.versionName
+                when {
+                    newer && (manual || !skipped) -> _availableUpdate.value = release
+                    manual -> showToast("已是最新版本 v$installedVersion")
+                }
+            }.onFailure { err ->
+                if (manual) showToast("检查更新失败：${err.message ?: "网络不可用"}")
+            }
+            _isCheckingUpdate.value = false
+        }
+    }
+
+    fun dismissUpdate() {
+        _availableUpdate.value = null
+    }
+
+    fun skipUpdate() {
+        _availableUpdate.value?.let { settingsStore.setSkippedUpdateVersion(it.versionName) }
+        _availableUpdate.value = null
+    }
 
     fun selectTab(index: Int) {
         _selectedTab.value = index
@@ -412,6 +473,68 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun importGpxFiles(uris: List<Uri>, coordinateSystem: GpxCoordinateSystem) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch {
+            showToast("正在导入 ${uris.size} 个 GPX 文件…")
+            var sessions = 0
+            var points = 0
+            var duplicates = 0
+            var latestSession: BackupSession? = null
+            val failures = mutableListOf<String>()
+
+            for (uri in uris) {
+                val fileName = withContext(Dispatchers.IO) { displayName(uri) } ?: "导入轨迹.gpx"
+                runCatching {
+                    val decoded = withContext(Dispatchers.IO) {
+                        val text = app.contentResolver.openInputStream(uri)
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                        require(!text.isNullOrBlank()) { "文件为空" }
+                        require(TrackBackupCodec.looksLikeGpx(text)) { "不是 GPX 文件" }
+                        GpxParser.parse(text, fileName.substringBeforeLast('.'), coordinateSystem)
+                    }
+                    decoded to repository.importBackupSessions(decoded)
+                }.onSuccess { (decoded, result) ->
+                    sessions += result.importedSessions
+                    points += result.importedPoints
+                    duplicates += result.skippedDuplicateSessions
+                    decoded.maxByOrNull { it.startTime }?.let { candidate ->
+                        if (latestSession == null || candidate.startTime > latestSession!!.startTime) {
+                            latestSession = candidate
+                        }
+                    }
+                }.onFailure { err ->
+                    failures.add("$fileName（${err.message ?: "格式错误"}）")
+                }
+            }
+
+            val msg = buildString {
+                if (sessions > 0) {
+                    append("已导入 $sessions 段轨迹（$points 个点）")
+                    latestSession?.let { append("，最近一段在 ${it.dateKey}") }
+                } else if (failures.isEmpty()) {
+                    append("没有新的轨迹")
+                }
+                if (duplicates > 0) {
+                    if (isNotEmpty()) append("，")
+                    append("跳过 $duplicates 段已导入过的轨迹")
+                }
+                if (failures.isNotEmpty()) {
+                    if (isNotEmpty()) append("；")
+                    append("${failures.size} 个文件失败：")
+                    append(failures.joinToString("、"))
+                }
+            }
+            showToast(msg)
+        }
+    }
+
+    private fun displayName(uri: Uri): String? {
+        return app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+    }
+
     private suspend fun writeExportFile(
         baseFileName: String,
         trackTitle: String,
@@ -429,6 +552,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val file = File(dir, "$baseFileName.$ext")
         file.writeText(content, Charsets.UTF_8)
         ExportedFileResult(file = file, mimeType = mime, title = trackTitle)
+    }
+
+    fun openDailyPoster(dateKey: String) {
+        viewModelScope.launch {
+            val points = repository.getPointsByDate(dateKey)
+            if (points.isEmpty()) {
+                showToast("$dateKey 暂无轨迹记录，无法生成分享图")
+                return@launch
+            }
+            val model = withContext(Dispatchers.Default) {
+                DailyPosterMath.buildModel(dateKey, points)
+            }
+            if (model == null) {
+                showToast("$dateKey 暂无轨迹记录")
+            } else {
+                _dailyPosterModel.value = model
+            }
+        }
+    }
+
+    fun dismissDailyPoster() {
+        _dailyPosterModel.value = null
+    }
+
+    suspend fun savePosterToGallery(bitmap: Bitmap, dateKey: String) {
+        val result = withContext(Dispatchers.IO) {
+            PosterStorage.saveToGallery(app, bitmap, dateKey)
+        }
+        result.onSuccess { msg ->
+            showToast(msg)
+        }.onFailure { err ->
+            showToast("保存失败：${err.message ?: "请检查存储权限"}")
+        }
+    }
+
+    suspend fun preparePosterShare(
+        bitmap: Bitmap,
+        dateKey: String,
+        onReady: (ExportedFileResult) -> Unit
+    ) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val file = PosterStorage.writeTempShareFile(app, bitmap, dateKey)
+                ExportedFileResult(
+                    file = file,
+                    mimeType = "image/png",
+                    title = "开疆 $dateKey 行动轨迹"
+                )
+            }
+        }
+        result.onSuccess(onReady).onFailure { err ->
+            showToast("分享失败：${err.message ?: "无法生成图片"}")
+        }
     }
 
     fun showToast(message: String) {

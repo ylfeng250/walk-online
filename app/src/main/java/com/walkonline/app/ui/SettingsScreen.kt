@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.walkonline.app.data.UserSettings
+import com.walkonline.app.geo.GpxCoordinateSystem
 import com.walkonline.app.geo.TrackingProfile
 import com.walkonline.app.ui.theme.BrandAmber
 import com.walkonline.app.ui.theme.BrandDark
@@ -72,11 +74,16 @@ fun SettingsScreen(
     onOpenOemAutoStartSettings: () -> Unit,
     onExportFullBackup: () -> Unit,
     onImportBackupOrGpx: () -> Unit,
+    onImportGpxFiles: (GpxCoordinateSystem) -> Unit,
     onExportAllGpx: () -> Unit,
     onExportAllGeoJson: () -> Unit,
-    onClearAllData: () -> Unit
+    onClearAllData: () -> Unit,
+    installedVersion: String,
+    isCheckingUpdate: Boolean,
+    onCheckForUpdates: () -> Unit
 ) {
     var showClearDialog by remember { mutableStateOf(false) }
+    var gpxCoordinateSystem by rememberSaveable { mutableStateOf(GpxCoordinateSystem.WGS84) }
 
     Column(
         modifier = Modifier
@@ -217,7 +224,53 @@ fun SettingsScreen(
             }
         }
 
-        // Section 4: Data Export, Backup & Migration
+        // Section 4: Third-party GPX import
+        SectionCard(title = "导入 GPX 轨迹") {
+            Text(
+                text = "把码表、手表或徒步 / 骑行 App（佳明、高驰、Strava、行者、两步路、六只脚等）导出的 .gpx 同步进开疆，可一次多选。轨迹按原始记录时间归入对应日期，重复导入的同一段会自动跳过。",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
+            Spacer(Modifier.height(8.dp))
+            GpxCoordinateSystem.entries.forEach { system ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { gpxCoordinateSystem = system }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = gpxCoordinateSystem == system,
+                        onClick = { gpxCoordinateSystem = system }
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = system.displayName,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = BrandDark
+                        )
+                        Text(
+                            text = system.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { onImportGpxFiles(gpxCoordinateSystem) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = BrandTeal)
+            ) {
+                Text("选择 GPX 文件导入")
+            }
+        }
+
+        // Section 5: Data Export, Backup & Migration
         SectionCard(title = "轨迹数据备份、导出与迁移") {
             Text(
                 text = "所有数据以标准 WGS-84 坐标保存在本地 SQLite 数据库（walk_online.db）。同签名 APK 覆盖升级会自动保留全部历史数据；换机或重装可使用完整 JSON 备份无损迁移。",
@@ -271,6 +324,36 @@ fun SettingsScreen(
                 modifier = Modifier.align(Alignment.End)
             ) {
                 Text("清空全部本地轨迹", color = BrandRed)
+            }
+        }
+
+        // Section 6: About & Updates
+        SectionCard(title = "关于与更新") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "当前版本 v$installedVersion",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = BrandDark
+                    )
+                    Text(
+                        text = "每次打开 App 会自动检查 GitHub 上的最新发布，有新版本时弹窗提示",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextMuted
+                    )
+                }
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    enabled = !isCheckingUpdate,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(if (isCheckingUpdate) "检查中…" else "检查更新")
+                }
             }
         }
 

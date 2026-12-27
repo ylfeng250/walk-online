@@ -2,6 +2,7 @@ package com.walkonline.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.walkonline.app.geo.GpxCoordinateSystem
 import com.walkonline.app.service.OemAutoStartHelper
 import com.walkonline.app.ui.ExportedFileResult
 import com.walkonline.app.ui.KeepAliveChecklist
@@ -66,6 +68,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var pendingGpxCoordinateSystem = GpxCoordinateSystem.WGS84
+
+    private val gpxImportLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris: List<Uri> ->
+        viewModel.importGpxFiles(uris, pendingGpxCoordinateSystem)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -83,6 +93,11 @@ class MainActivity : ComponentActivity() {
                     onOpenOemAutoStartSettings = { openOemAutoStartSettings() },
                     onPickImportFile = {
                         importDocumentLauncher.launch(arrayOf("*/*"))
+                    },
+                    onPickGpxFiles = { coordinateSystem ->
+                        pendingGpxCoordinateSystem = coordinateSystem
+                        // .gpx has no reliably registered MIME type across file providers
+                        gpxImportLauncher.launch(arrayOf("*/*"))
                     },
                     onShareExportedFile = { shareExportedFile(it) }
                 )
@@ -196,9 +211,15 @@ class MainActivity : ComponentActivity() {
             type = result.mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, result.title)
+            clipData = ClipData.newUri(contentResolver, result.title, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(shareIntent, "分享轨迹文件"))
+        val chooserTitle = if (result.mimeType.startsWith("image/")) {
+            "分享每日轨迹图"
+        } else {
+            "分享轨迹文件"
+        }
+        startActivity(Intent.createChooser(shareIntent, chooserTitle))
     }
 
     private fun refreshChecklist() {

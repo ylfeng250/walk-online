@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FitScreen
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
@@ -141,7 +142,8 @@ fun MapScreen(
     onRequestLocationPermission: () -> Unit,
     onShowMessage: (String) -> Unit,
     onAddManualPlace: (name: String, category: String, note: String, lat: Double, lng: Double) -> Unit,
-    onConsumeFocusPlace: () -> Unit
+    onConsumeFocusPlace: () -> Unit,
+    onOpenDailyPoster: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -805,13 +807,26 @@ fun MapScreen(
             }
         }
 
-        // Right-side utility FABs: Replay, Check-in Place, Fit Bounds, Recenter
+        // Right-side utility FABs: Share Poster, Replay, Check-in Place, Fit Bounds, Recenter
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 12.dp, bottom = 52.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            SmallFloatingActionButton(
+                onClick = {
+                    val targetDate = when (mapFilter) {
+                        is MapFilterMode.ByDate -> mapFilter.dateKey
+                        else -> TrackRepository.todayDateKey()
+                    }
+                    onOpenDailyPoster(targetDate)
+                },
+                containerColor = Color.White,
+                contentColor = BrandTeal
+            ) {
+                Icon(Icons.Default.Image, contentDescription = "生成每日轨迹分享图")
+            }
             if (displayedPoints.size >= 2) {
                 SmallFloatingActionButton(
                     onClick = {
