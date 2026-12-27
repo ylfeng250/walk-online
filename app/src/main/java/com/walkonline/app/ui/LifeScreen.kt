@@ -55,7 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.walkonline.app.data.PlaceEntity
 import com.walkonline.app.geo.LifeStats
-import com.walkonline.app.geo.TravelMode
+import com.walkonline.app.geo.SpeedBand
 import com.walkonline.app.service.LocationTrackingService
 import com.walkonline.app.ui.theme.BrandDark
 import com.walkonline.app.ui.theme.BrandTeal
@@ -198,7 +198,7 @@ fun LifeScreen(
             )
         }
 
-        // Travel Mode Breakdown Card
+        // Speed Band Breakdown Card
         Card(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -207,13 +207,13 @@ fun LifeScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    text = "出行方式分布",
+                    text = "速度区间分布",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = BrandTeal
                 )
                 Spacer(Modifier.height(10.dp))
 
-                val totalModeDist = stats.distanceByMode.values.sum().coerceAtLeast(1.0)
+                val totalBandDist = stats.distanceBySpeedBand.values.sum().coerceAtLeast(1.0)
                 // Stacked horizontal progress bar
                 Row(
                     modifier = Modifier
@@ -222,22 +222,22 @@ fun LifeScreen(
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0xFFF1F5F9))
                 ) {
-                    TravelMode.entries.forEach { mode ->
-                        val fraction = ((stats.distanceByMode[mode] ?: 0.0) / totalModeDist).toFloat()
+                    SpeedBand.entries.forEach { band ->
+                        val fraction = ((stats.distanceBySpeedBand[band] ?: 0.0) / totalBandDist).toFloat()
                         if (fraction > 0.01f) {
                             Box(
                                 modifier = Modifier
                                     .weight(fraction)
                                     .fillMaxHeight()
-                                    .background(Color(mode.colorHex))
+                                    .background(Color(band.colorHex))
                             )
                         }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                TravelMode.entries.forEach { mode ->
-                    val meters = stats.distanceByMode[mode] ?: 0.0
-                    val pct = if (stats.totalDistanceMeters > 0) (meters / totalModeDist) * 100.0 else 0.0
+                SpeedBand.entries.forEach { band ->
+                    val meters = stats.distanceBySpeedBand[band] ?: 0.0
+                    val pct = if (stats.totalDistanceMeters > 0) (meters / totalBandDist) * 100.0 else 0.0
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -250,10 +250,10 @@ fun LifeScreen(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(Color(mode.colorHex))
+                                    .background(Color(band.colorHex))
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(mode.displayName, style = MaterialTheme.typography.bodyMedium, color = BrandDark)
+                            Text(band.displayName, style = MaterialTheme.typography.bodyMedium, color = BrandDark)
                         }
                         Text(
                             text = String.format(Locale.US, "%.2f km (%.0f%%)", meters / 1000.0, pct),

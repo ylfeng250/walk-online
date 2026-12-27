@@ -5,30 +5,35 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 
-enum class TravelMode(
+/**
+ * Pure speed ranges. Deliberately not mapped to a means of transport: city driving,
+ * cycling and a metro between stations all overlap in speed.
+ */
+enum class SpeedBand(
     val displayName: String,
+    val shortLabel: String,
     val colorHex: Int
 ) {
-    WALK("步行", 0xFF10B981.toInt()),     // < 10 km/h
-    BIKE("骑行", 0xFF0284C7.toInt()),     // 10 - 35 km/h
-    DRIVE("驾车", 0xFFF59E0B.toInt()),    // 35 - 120 km/h
-    FAST("高铁/飞行", 0xFFA855F7.toInt()); // > 120 km/h
+    UNDER_10("< 10 km/h", "<10", 0xFF10B981.toInt()),
+    FROM_10_TO_35("10–35 km/h", "10–35", 0xFF0284C7.toInt()),
+    FROM_35_TO_120("35–120 km/h", "35–120", 0xFFF59E0B.toInt()),
+    OVER_120("> 120 km/h", ">120", 0xFFA855F7.toInt());
 
     companion object {
-        fun fromSpeedMps(speedMps: Float): TravelMode {
+        fun fromSpeedMps(speedMps: Float): SpeedBand {
             val kmh = speedMps * 3.6f
             return when {
-                kmh < 10f -> WALK
-                kmh < 35f -> BIKE
-                kmh < 120f -> DRIVE
-                else -> FAST
+                kmh < 10f -> UNDER_10
+                kmh < 35f -> FROM_10_TO_35
+                kmh < 120f -> FROM_35_TO_120
+                else -> OVER_120
             }
         }
     }
 }
 
 data class ColoredSegment(
-    val mode: TravelMode,
+    val band: SpeedBand,
     val points: List<TrackPointEntity>
 )
 
@@ -49,7 +54,7 @@ data class LifeStats(
     val totalDurationMs: Long = 0L,
     val exploredAreaKm2: Double = 0.0,
     val earthEquatorPercent: Double = 0.0,
-    val distanceByMode: Map<TravelMode, Double> = emptyMap(),
+    val distanceBySpeedBand: Map<SpeedBand, Double> = emptyMap(),
     val monthlyDistancesKm: List<Pair<String, Double>> = emptyList()
 )
 
@@ -85,10 +90,10 @@ object FootprintAnalytics {
     /**
      * Splits a single session's points into contiguous speed-colored segments.
      */
-    fun segmentByTravelMode(sessionPoints: List<TrackPointEntity>): List<ColoredSegment> {
+    fun segmentBySpeedBand(sessionPoints: List<TrackPointEntity>): List<ColoredSegment> {
         if (sessionPoints.size < 2) return emptyList()
         val result = mutableListOf<ColoredSegment>()
-        var currentMode: TravelMode? = null
+        var currentBand: SpeedBand? = null
         var currentPoints = mutableListOf<TrackPointEntity>()
 
         for (i in 1 until sessionPoints.size) {
@@ -98,22 +103,22 @@ object FootprintAnalytics {
                 prev.latitude, prev.longitude, curr.latitude, curr.longitude
             )
             val speedMps = GpsFilter.segmentSpeedMps(dist, curr.timestamp - prev.timestamp, curr.speed)
-            val mode = TravelMode.fromSpeedMps(speedMps)
+            val band = SpeedBand.fromSpeedMps(speedMps)
 
-            if (currentMode == null) {
-                currentMode = mode
+            if (currentBand == null) {
+                currentBand = band
                 currentPoints = mutableListOf(prev, curr)
-            } else if (currentMode == mode) {
+            } else if (currentBand == band) {
                 currentPoints.add(curr)
             } else {
-                result.add(ColoredSegment(currentMode, currentPoints))
-                currentMode = mode
+                result.add(ColoredSegment(currentBand, currentPoints))
+                currentBand = band
                 // Share connecting vertex so there is zero visual gap between color segments
                 currentPoints = mutableListOf(prev, curr)
             }
         }
-        if (currentMode != null && currentPoints.size >= 2) {
-            result.add(ColoredSegment(currentMode, currentPoints))
+        if (currentBand != null && currentPoints.size >= 2) {
+            result.add(ColoredSegment(currentBand, currentPoints))
         }
         return result
     }
@@ -262,7 +267,7 @@ object FootprintAnalytics {
             )
         }
 
-        val modeDistances = TravelMode.entries.associateWith { 0.0 }.toMutableMap()
+        val bandDistances = SpeedBand.entries.associateWith { 0.0 }.toMutableMap()
         val monthDistances = LinkedHashMap<String, Double>()
         var totalDistance = 0.0
 
@@ -275,10 +280,10 @@ object FootprintAnalytics {
                     prev.latitude, prev.longitude, curr.latitude, curr.longitude
                 )
                 val speedMps = GpsFilter.segmentSpeedMps(dist, curr.timestamp - prev.timestamp, curr.speed)
-                val mode = TravelMode.fromSpeedMps(speedMps)
+                val band = SpeedBand.fromSpeedMps(speedMps)
 
                 totalDistance += dist
-                modeDistances[mode] = (modeDistances[mode] ?: 0.0) + dist
+                bandDistances[band] = (bandDistances[band] ?: 0.0) + dist
 
                 val monthKey = curr.dateKey.take(7) // yyyy-MM
                 monthDistances[monthKey] = (monthDistances[monthKey] ?: 0.0) + (dist / 1000.0)
@@ -300,7 +305,7 @@ object FootprintAnalytics {
             totalDurationMs = totalSessionDurationMs,
             exploredAreaKm2 = exploredKm2,
             earthEquatorPercent = equatorPct,
-            distanceByMode = modeDistances,
+            distanceBySpeedBand = bandDistances,
             monthlyDistancesKm = sortedMonths
         )
     }

@@ -91,7 +91,7 @@ import com.walkonline.app.data.TrackRepository
 import com.walkonline.app.data.UserSettings
 import com.walkonline.app.geo.CoordinateTransform
 import com.walkonline.app.geo.FootprintAnalytics
-import com.walkonline.app.geo.TravelMode
+import com.walkonline.app.geo.SpeedBand
 import com.walkonline.app.map.FogOfWorldOverlay
 import com.walkonline.app.map.MapLayerType
 import com.walkonline.app.map.MapTileSources
@@ -303,7 +303,7 @@ fun MapScreen(
             MapRenderStyle.SPEED_COLORED -> {
                 sessionsGrouped.values.forEach { sessionPoints ->
                     if (sessionPoints.size >= 2) {
-                        val coloredSegments = FootprintAnalytics.segmentByTravelMode(sessionPoints)
+                        val coloredSegments = FootprintAnalytics.segmentBySpeedBand(sessionPoints)
                         for (seg in coloredSegments) {
                             val geoPts = seg.points.map {
                                 MapTileSources.toDisplayGeoPoint(it.latitude, it.longitude, settings.mapLayer)
@@ -321,7 +321,7 @@ fun MapScreen(
 
                             val routeLine = Polyline(mapView).apply {
                                 setPoints(geoPts)
-                                outlinePaint.color = seg.mode.colorHex
+                                outlinePaint.color = seg.band.colorHex
                                 outlinePaint.strokeWidth = 10f
                                 outlinePaint.strokeCap = Paint.Cap.ROUND
                                 outlinePaint.strokeJoin = Paint.Join.ROUND
@@ -779,22 +779,27 @@ fun MapScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TravelMode.entries.forEach { mode ->
+                        SpeedBand.entries.forEach { band ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
                                         .clip(CircleShape)
-                                        .background(Color(mode.colorHex))
+                                        .background(Color(band.colorHex))
                                 )
                                 Spacer(Modifier.width(4.dp))
                                 Text(
-                                    text = mode.displayName,
+                                    text = band.shortLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = BrandDark
                                 )
                             }
                         }
+                        Text(
+                            text = "km/h",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted
+                        )
                     }
                 }
             }

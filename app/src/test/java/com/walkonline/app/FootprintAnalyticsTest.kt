@@ -2,7 +2,7 @@ package com.walkonline.app
 
 import com.walkonline.app.data.TrackPointEntity
 import com.walkonline.app.geo.FootprintAnalytics
-import com.walkonline.app.geo.TravelMode
+import com.walkonline.app.geo.SpeedBand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,18 +22,18 @@ class FootprintAnalyticsTest {
     }
 
     @Test
-    fun segmentsTrackByTravelModeSpeed() {
+    fun segmentsTrackBySpeedBand() {
         val pts = listOf(
             pt(1, 39.9000, 116.4000, 0L, speed = 1.5f),
-            pt(2, 39.9001, 116.4000, 5_000L, speed = 1.5f),   // Walk
-            pt(3, 39.9010, 116.4000, 20_000L, speed = 6.0f),  // Bike (~21.6 km/h)
-            pt(4, 39.9040, 116.4000, 35_000L, speed = 18.0f)  // Drive (~64.8 km/h)
+            pt(2, 39.9001, 116.4000, 5_000L, speed = 1.5f),   // ~5.4 km/h
+            pt(3, 39.9010, 116.4000, 20_000L, speed = 6.0f),  // ~21.6 km/h
+            pt(4, 39.9040, 116.4000, 35_000L, speed = 18.0f)  // ~64.8 km/h
         )
-        val segments = FootprintAnalytics.segmentByTravelMode(pts)
+        val segments = FootprintAnalytics.segmentBySpeedBand(pts)
         assertEquals(3, segments.size)
-        assertEquals(TravelMode.WALK, segments[0].mode)
-        assertEquals(TravelMode.BIKE, segments[1].mode)
-        assertEquals(TravelMode.DRIVE, segments[2].mode)
+        assertEquals(SpeedBand.UNDER_10, segments[0].band)
+        assertEquals(SpeedBand.FROM_10_TO_35, segments[1].band)
+        assertEquals(SpeedBand.FROM_35_TO_120, segments[2].band)
     }
 
     @Test

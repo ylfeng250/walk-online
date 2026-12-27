@@ -6,8 +6,8 @@ import com.walkonline.app.geo.FilterDecision
 import com.walkonline.app.geo.FootprintAnalytics
 import com.walkonline.app.geo.GpsAntiDriftEngine
 import com.walkonline.app.geo.RawGpsFix
+import com.walkonline.app.geo.SpeedBand
 import com.walkonline.app.geo.TrackingProfile
-import com.walkonline.app.geo.TravelMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,9 +113,9 @@ class GpsHighSpeedTrackingTest {
             // ~6 km in 10 minutes, reported Doppler is walking pace out of the station
             point(2, 39.9540, 116.4000, 600_000L, speed = 1.2f)
         )
-        val segments = FootprintAnalytics.segmentByTravelMode(pts)
+        val segments = FootprintAnalytics.segmentBySpeedBand(pts)
         assertEquals(1, segments.size)
-        assertEquals(TravelMode.DRIVE, segments[0].mode)
+        assertEquals(SpeedBand.FROM_35_TO_120, segments[0].band)
     }
 
     /** Starts from rest and rides east at [speed]; returns timestamp of the last fix. */
