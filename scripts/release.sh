@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 本机签名构建正式 APK，再发布到 GitHub Releases。
-# 签名密钥与密码只留在本机，不走 GitHub Actions 云端构建。
+# 签名密钥与密码只留在本机。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
